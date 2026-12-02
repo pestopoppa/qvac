@@ -18,6 +18,5 @@ export const OPENAI_FIELD_CODES: Record<string, string> = {
   size: 'invalid_size',
   seconds: 'invalid_seconds',
   chunking_strategy: 'invalid_chunking_strategy',
-  order: 'invalid_order',
   filter: 'invalid_filter'
 }
