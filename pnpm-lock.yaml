@@ -1129,8 +1129,8 @@ importers:
         specifier: ^0.17.2
         version: link:../tts-ggml
       '@qvac/turbovec-ggml':
-        specifier: ^0.8.1
-        version: 0.8.1(@qvac/fabric-android-arm64@0.34.0)(@qvac/fabric-ios@0.34.0)
+        specifier: ^0.9.0
+        version: link:../turbovec-ggml
       '@qvac/vla-ggml':
         specifier: ^0.39.1
         version: link:../vla-ggml
@@ -1948,8 +1948,8 @@ importers:
         specifier: ^0.17.2
         version: link:../tts-ggml
       '@qvac/turbovec-ggml':
-        specifier: ^0.8.1
-        version: 0.8.1(@qvac/fabric-android-arm64@0.34.0)(@qvac/fabric-ios@0.34.0)
+        specifier: ^0.9.0
+        version: link:../turbovec-ggml
       '@qvac/vla-ggml':
         specifier: ^0.39.1
         version: link:../vla-ggml

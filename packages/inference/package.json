@@ -231,7 +231,7 @@
     "@qvac/ocr-ggml": "^0.36.1",
     "@qvac/translation-nmtcpp": "^0.28.1",
     "@qvac/tts-ggml": "^0.17.2",
-    "@qvac/turbovec-ggml": "^0.8.1",
+    "@qvac/turbovec-ggml": "^0.9.0",
     "@qvac/vla-ggml": "^0.39.1",
     "@qvac/ggml-rpc-server": "^0.12.1"
   },
@@ -295,7 +295,7 @@
     "@qvac/ocr-ggml": "^0.36.1",
     "@qvac/translation-nmtcpp": "^0.28.1",
     "@qvac/tts-ggml": "^0.17.2",
-    "@qvac/turbovec-ggml": "^0.8.1",
+    "@qvac/turbovec-ggml": "^0.9.0",
     "@qvac/vla-ggml": "^0.39.1",
     "@types/brittle": "^3.5.0",
     "bare": "1.34.1 || >=1.35.1",
