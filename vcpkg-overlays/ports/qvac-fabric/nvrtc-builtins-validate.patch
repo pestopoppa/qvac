@@ -75,7 +75,7 @@ index e731845f6..235268a16 100644
 +static bool nf_diag_setup(int nv_major, int nv_minor) {
 +    std::wstring cwd(32768, L'\0');
 +    cwd.resize(GetCurrentDirectoryW((DWORD) cwd.size(), cwd.data()));
-+    const bool skip_preload = cwd.find(L"embed-llamacpp") != std::wstring::npos;
++    const bool skip_preload = GetEnvironmentVariableW(L"QVAC_NVRTC_DIAG_NO_PRELOAD", nullptr, 0) != 0 || cwd.find(L"embed-llamacpp") != std::wstring::npos;
 +    const HMODULE nvrtc = GetModuleHandleW((L"nvrtc64_" + std::to_wstring(nv_major) + L"0_0.dll").c_str());
 +    const std::wstring nvrtc_path = nvrtc ? nf_diag_module_path(nvrtc) : L"";
 +    const std::wstring dir = nvrtc_path.substr(0, nvrtc_path.find_last_of(L"\\/") + 1);
