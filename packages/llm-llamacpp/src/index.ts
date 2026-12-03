@@ -1503,17 +1503,22 @@ namespace LlmLlamacpp {
      */
     cache_share_across_keys?: "true" | "false" | "on" | "off" | "1" | "0";
     /**
-     * Speculative decoding, as llama-server's `--spec-type`. `'draft-mtp'`
+     * Speculative decoding, as llama-server's `--spec-type`. `'draft-simple'`
+     * drafts with the standalone same-tokenizer model given as
+     * `spec_draft_model`; the two models must share a vocabulary (token count
+     * and token text), or the load fails. `'draft-mtp'`
      * drafts with the model's own multi-token-prediction (MTP / NextN) head,
      * or with the external MTP head given as `spec_draft_model`; the model or
      * the head must ship MTP layers (`blk.N.nextn.*`), or the load fails.
      * `'draft-dflash'` drafts with the DFlash model given as
      * `spec_draft_model`, and `'draft-dspark'` with the DSpark model (a
      * DFlash model with a Markov head) given as `spec_draft_model`. `'auto'`
-     * reads which of the three from the `spec_draft_model` header, as
+     * reads which of the three MTP/DFlash/DSpark types from the
+     * `spec_draft_model` header, as
      * llama-server does for `-md` without `--spec-type`: a `dflash` model is
      * DSpark with a Markov head and DFlash without, and MTP is detected only
-     * by the last block's `blk.N.nextn.eh_proj` tensor, so a Gemma 4
+     * by the last block's `blk.N.nextn.eh_proj` tensor, so a plain draft model
+     * needs `'draft-simple'` and a Gemma 4
      * assistant needs `'draft-mtp'` given explicitly. It fails the load for
      * a model none of them fits. Either way the
      * model verifies the draft, so the output keeps the distribution of plain
@@ -1521,10 +1526,17 @@ namespace LlmLlamacpp {
      * prompts, multimodal prompts and continuous batching. Also accepted as
      * `spec-type`.
      */
-    spec_type?: "none" | "draft-mtp" | "draft-dflash" | "draft-dspark" | "auto";
+    spec_type?:
+        | "none"
+        | "draft-simple"
+        | "draft-mtp"
+        | "draft-dflash"
+        | "draft-dspark"
+        | "auto";
     /**
      * Absolute path of the draft model, as llama-server's
-     * `--spec-draft-model` (`-md`): the DFlash or DSpark model, required by
+     * `--spec-draft-model` (`-md`): the standalone same-tokenizer model for
+     * `spec_type: 'draft-simple'`, the DFlash or DSpark model, required by
      * `spec_type: 'draft-dflash'` and `'draft-dspark'`, or an external MTP
      * head for `spec_type: 'draft-mtp'`. The draft model is placed like the
      * model (`device`, `gpu_layers`). Also accepted as `spec-draft-model`.

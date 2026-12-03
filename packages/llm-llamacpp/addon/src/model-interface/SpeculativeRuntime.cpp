@@ -43,7 +43,8 @@ float parseProbability(const std::string& raw, const std::string& option) {
 
 // The types `spec-draft-model` and the `spec-draft-*` options apply to.
 constexpr const char* SPEC_TYPES_WITH_DRAFT =
-    "\"draft-mtp\", \"draft-dflash\", \"draft-dspark\" or \"auto\"";
+    "\"draft-simple\", \"draft-mtp\", \"draft-dflash\", \"draft-dspark\" or "
+    "\"auto\"";
 
 bool hasType(
     const common_params_speculative& params, common_speculative_type type) {
@@ -56,7 +57,9 @@ bool hasType(
 }
 
 // The speculative types the addon creates a draft context for: MTP, on the
-// target's layers or an external head, or a DFlash or DSpark model.
+// target's layers or an external head, or a standalone (simple) draft model,
+// DFlash or DSpark model. All but the target's own MTP layers set
+// `draft.mparams`, which `has_dft()` reports.
 bool hasDraftContext(const common_params_speculative& params) {
   return hasType(params, COMMON_SPECULATIVE_TYPE_DRAFT_MTP) || params.has_dft();
 }
@@ -94,7 +97,9 @@ parseSpeculativeConfig(std::unordered_map<std::string, std::string>& config) {
   SpeculativeConfig result;
   if (const auto type =
           takeConfigKey(config, SPEC_TYPE_KEY, SPEC_TYPE_KEY_DASHED)) {
-    if (type->second == "draft-mtp") {
+    if (type->second == "draft-simple") {
+      result.type = COMMON_SPECULATIVE_TYPE_DRAFT_SIMPLE;
+    } else if (type->second == "draft-mtp") {
       result.type = COMMON_SPECULATIVE_TYPE_DRAFT_MTP;
     } else if (type->second == "draft-dflash") {
       result.type = COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH;
@@ -105,15 +110,15 @@ parseSpeculativeConfig(std::unordered_map<std::string, std::string>& config) {
     } else if (type->second != "none") {
       throw std::invalid_argument(
           type->first +
-          " must be \"none\", \"draft-mtp\", \"draft-dflash\", "
-          "\"draft-dspark\" or \"auto\", got: \"" +
+          " must be \"none\", \"draft-simple\", \"draft-mtp\", "
+          "\"draft-dflash\", \"draft-dspark\" or \"auto\", got: \"" +
           type->second + "\"");
     }
   }
   if (const auto draftModel = takeConfigKey(
           config, SPEC_DRAFT_MODEL_KEY, SPEC_DRAFT_MODEL_KEY_DASHED)) {
-    // A DFlash or DSpark model, or an external MTP head (llama-server's
-    // `--spec-type draft-mtp -md`).
+    // A standalone same-tokenizer draft model, a DFlash or DSpark model, or an
+    // external MTP head (llama-server's `--spec-type draft-mtp -md`).
     if (!result.enabled()) {
       throw std::invalid_argument(
           draftModel->first + " requires spec-type " + SPEC_TYPES_WITH_DRAFT);
@@ -131,6 +136,10 @@ parseSpeculativeConfig(std::unordered_map<std::string, std::string>& config) {
     result.draftModelPath = path;
   }
   if (result.draftModelPath.empty()) {
+    if (result.type == COMMON_SPECULATIVE_TYPE_DRAFT_SIMPLE) {
+      throw std::invalid_argument(
+          "spec-type \"draft-simple\" requires spec-draft-model");
+    }
     if (result.type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH) {
       throw std::invalid_argument(
           "spec-type \"draft-dflash\" requires spec-draft-model");
@@ -400,6 +409,33 @@ std::unique_ptr<SpeculativeRuntime> SpeculativeRuntime::create(
           toString(UnableToLoadModel),
           "[Speculative] failed to load the draft model '" +
               paramsDft.model.path + "'\n");
+    }
+    // A standalone draft must share the target's vocabulary: the verifier
+    // matches token ids in the target's vocab. Fabric's header check covers MTP
+    // heads, DFlash and DSpark, but not draft-simple, so compare the loaded
+    // vocabularies here: token count and every token's text.
+    if (hasType(params.speculative, COMMON_SPECULATIVE_TYPE_DRAFT_SIMPLE) &&
+        runtime->specInit_->model() != nullptr) {
+      const llama_vocab* vocabTarget =
+          llama_model_get_vocab(modelTgt);
+      const llama_vocab* vocabDraft =
+          llama_model_get_vocab(runtime->specInit_->model());
+      const int32_t nTarget = llama_vocab_n_tokens(vocabTarget);
+      const int32_t nDraft = llama_vocab_n_tokens(vocabDraft);
+      bool sameVocab = nTarget == nDraft;
+      for (int32_t token = 0; sameVocab && token < nTarget; ++token) {
+        sameVocab = std::string(llama_vocab_get_text(vocabTarget, token)) ==
+                    llama_vocab_get_text(vocabDraft, token);
+      }
+      if (!sameVocab) {
+        throw qvac_errors::StatusError(
+            ADDON_ID,
+            toString(UnableToLoadModel),
+            "[Speculative] the draft model '" + paramsDft.model.path +
+                "' has a different vocabulary (" + std::to_string(nDraft) +
+                " tokens) than the model (" + std::to_string(nTarget) +
+                "); draft-simple needs the same tokenizer\n");
+      }
     }
     runtime->ctxDft_ = runtime->specInit_->context();
     if (runtime->ctxDft_ == nullptr) {

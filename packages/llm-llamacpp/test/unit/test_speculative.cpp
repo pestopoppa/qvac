@@ -188,6 +188,17 @@ TEST(SpeculativeConfigTest, AnMtpHeadIsComparedAtTheWidthItDraftsFrom) {
   }
 }
 
+TEST(SpeculativeConfigTest, ParsesDraftSimpleWithItsDraftModel) {
+  const std::string draftPath = absoluteModelPath("simple-draft.gguf");
+  ConfigMap config{
+      {"spec-type", "draft-simple"}, {"spec-draft-model", draftPath}};
+  const SpeculativeConfig parsed = parseSpeculativeConfig(config);
+  EXPECT_TRUE(parsed.enabled());
+  EXPECT_EQ(parsed.type, COMMON_SPECULATIVE_TYPE_DRAFT_SIMPLE);
+  EXPECT_EQ(parsed.draftModelPath, draftPath);
+  EXPECT_TRUE(config.empty());
+}
+
 TEST(SpeculativeConfigTest, DflashNeedsAnAbsoluteDraftModel) {
   EXPECT_THROW(parse({{"spec-type", "draft-dflash"}}), std::invalid_argument);
   EXPECT_THROW(
@@ -240,8 +251,14 @@ TEST(SpeculativeConfigTest, NoneIsAcceptedAndDisables) {
 
 TEST(SpeculativeConfigTest, RejectsOtherTypes) {
   EXPECT_THROW(parse({{"spec-type", "ngram-simple"}}), std::invalid_argument);
-  EXPECT_THROW(parse({{"spec-type", "draft-simple"}}), std::invalid_argument);
   EXPECT_THROW(parse({{"spec-type", ""}}), std::invalid_argument);
+}
+
+TEST(SpeculativeConfigTest, DraftSimpleNeedsADraftModel) {
+  EXPECT_THROW(parse({{"spec-type", "draft-simple"}}), std::invalid_argument);
+  EXPECT_THROW(
+      parse({{"spec-type", "draft-simple"}, {"spec-draft-model", ""}}),
+      std::invalid_argument);
 }
 
 TEST(SpeculativeConfigTest, RejectsBothSpellings) {

@@ -46,7 +46,8 @@ struct SpeculativeConfig {
   std::optional<int32_t> draftNMin;
   std::optional<float> draftPMin;
   /// The draft model file (`spec-draft-model`, llama-server's `-md`): the
-  /// DFlash or DSpark model, or an external MTP head for `draft-mtp`.
+  /// standalone same-tokenizer draft model, the DFlash or DSpark model, or an
+  /// external MTP head for `draft-mtp`.
   std::string draftModelPath;
 
   /// True for a resolved type and for an unresolved `auto`.
@@ -56,17 +57,18 @@ struct SpeculativeConfig {
 };
 
 /// Consumes the speculative keys from the load config. `spec-type` accepts
-/// `none`, `draft-mtp`, which drafts with the target model's own
-/// next-token heads or with the external MTP head given as
+/// `none`, `draft-simple`, which drafts with the standalone same-tokenizer
+/// draft model given as `spec-draft-model`, `draft-mtp`, which drafts with the
+/// target model's own next-token heads or with the external MTP head given as
 /// `spec-draft-model`, `draft-dflash`, which drafts with the DFlash model
 /// given as `spec-draft-model`, `draft-dspark`, which drafts with the DSpark
 /// model given as `spec-draft-model`, and `auto`, which reads the type from
 /// the `spec-draft-model` header (see `detectSpeculativeType`). Throws
 /// std::invalid_argument for an unknown type, a malformed or out-of-range
 /// value, both spellings of one key, draft options without a type,
-/// `draft-dflash`, `draft-dspark` or `auto` without `spec-draft-model`, a
-/// `spec-draft-model` that is not an absolute local path, or one without a
-/// type.
+/// `draft-simple`, `draft-dflash`, `draft-dspark` or `auto` without
+/// `spec-draft-model`, a `spec-draft-model` that is not an absolute local
+/// path, or one without a type.
 SpeculativeConfig
 parseSpeculativeConfig(std::unordered_map<std::string, std::string>& config);
 
@@ -79,7 +81,8 @@ void requireDraftModelFile(const SpeculativeConfig& config);
 /// without `--spec-type`: `draft-dspark` for a `dflash` model with a Markov
 /// head, `draft-dflash` for one without, `draft-mtp` for a model whose last
 /// block has an MTP projection. Throws std::invalid_argument when it detects
-/// none, as for an unreadable file or a Gemma 4 assistant.
+/// none, as for an unreadable file, a plain draft model (use `draft-simple`
+/// explicitly) or a Gemma 4 assistant.
 common_speculative_type detectSpeculativeType(const std::string& path);
 
 /// Resolves `spec-type: "auto"` with `detectSpeculativeType`, then copies

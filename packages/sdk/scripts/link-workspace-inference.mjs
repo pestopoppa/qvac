@@ -5,7 +5,7 @@
 // Plain JavaScript: this runs before the SDK's own `npm install`, so nothing
 // from node_modules (tsx included) is available yet.
 
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, writeFileSync, rmSync } from 'fs'
 import { join, resolve, dirname } from 'path'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
@@ -55,4 +55,11 @@ writeFileSync(manifestPath, `${JSON.stringify(pkg, null, 2)}\n`)
 // it. Through a symlink the engine's addons resolve from
 // packages/inference/node_modules, where the mobile bundle steps never install
 // the per-platform prebuild packages they put beside the SDK's own addons.
+// A pnpm-installed tree can already hold the registry copy, and npm treats a
+// present directory as satisfying the file: spec, so remove it first: an
+// in-monorepo change (a new schema) must reach the contract and the worker.
+rmSync(join(sdkDir, 'node_modules', '@qvac', 'inference'), {
+  recursive: true,
+  force: true
+})
 npm(['install', '--ignore-scripts', '--install-links'], sdkDir)

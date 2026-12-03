@@ -89,6 +89,10 @@ val generateContract = tasks.register<Exec>("generateContract") {
     inputs.files(fileTree(sdkDirectory.resolve("src")), fileTree(sdkDirectory.resolve("scripts/contract")))
     inputs.files(sdkDirectory.resolve("package.json"), sdkDirectory.resolve("scripts/export-contract.ts"))
     inputs.files(fileTree(projectDir.parentFile.resolve("inference/dist")))
+    // export-contract resolves @qvac/inference from the SDK tree, not from the
+    // workspace dist above. Track the installed copy too: a fork rebuild can
+    // refresh it without changing the workspace dist's content.
+    inputs.files(fileTree(sdkDirectory.resolve("node_modules/@qvac/inference/dist")))
     outputs.dir(layout.buildDirectory.dir("generated/contract/kotlin"))
     mustRunAfter(":android-barekit:buildWorkspaceSdk")
     commandLine(python, "$projectDir/scripts/generate-contract.py")

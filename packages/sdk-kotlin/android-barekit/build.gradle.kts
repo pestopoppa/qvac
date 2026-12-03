@@ -169,6 +169,10 @@ val prepareRuntimeTasks = runtimeProfiles.associateWith { profile ->
         )
         inputs.dir(workspaceSdk.dir("dist"))
         inputs.dir(workspaceInference.dir("dist"))
+        // prepare-runtime resolves @qvac/inference and the addons from the SDK
+        // tree, so an installed copy refreshed by a fork build is an input too.
+        inputs.dir(workspaceSdk.dir("node_modules/@qvac/inference/dist"))
+        inputs.dir(workspaceSdk.dir("node_modules/@qvac/llm-llamacpp/prebuilds"))
         inputs.file(runtimeRoot.file(profile.configFile))
         outputs.dir(layout.buildDirectory.dir("generated/qvac/${profile.name}"))
     }

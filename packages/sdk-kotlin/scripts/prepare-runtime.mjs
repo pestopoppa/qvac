@@ -71,6 +71,12 @@ const { bundleSdk } = await import(
 // each meta's version before bundling.
 await ensureHostPrebuilds(host, sdkRoot)
 
+// A fork-built addon prebuild can replace the registry package's binary for
+// this host. The JS and type surface are unchanged (the local checkout is the
+// same release the registry package was built from), so only the host's
+// prebuild directory is swapped. Set QVAC_LOCAL_LLAMACPP to the addon checkout.
+const localAddons = await overlayLocalAddon(host, sdkRoot)
+
 // Resolve addons, prebuilds and the bundle from the workspace SDK's tree, which
 // ensureHostPrebuilds installs into too.
 const bundle = await bundleSdk({
@@ -137,6 +143,7 @@ await fs.writeFile(
       plugins: qvacConfig.plugins ?? [],
       workerSha256: await sha256(bundle.bundlePath),
       resolvedDependencies,
+      ...(localAddons.length > 0 ? { localAddons } : {}),
       addons: linkedAddons
     },
     null,
@@ -186,6 +193,49 @@ function bundledMeta(name) {
   } catch {
     return null
   }
+}
+
+/**
+ * Replace the registry @qvac/llm-llamacpp prebuild for `host` with a local,
+ * fork-built one. The addon's JS and declarations are release-identical, so the
+ * native module is the only artifact that differs. QVAC_LOCAL_LLAMACPP names
+ * the addon checkout (packages/llm-llamacpp). Returns the applied overrides for
+ * profile.json; throws when the checkout is named but its prebuild is missing.
+ */
+async function overlayLocalAddon(host, modulesRoot) {
+  const localRoot = process.env.QVAC_LOCAL_LLAMACPP
+  if (!localRoot) return []
+  const addonName = '@qvac/llm-llamacpp'
+  const sourceDir = path.join(path.resolve(localRoot), 'prebuilds', host)
+  if (!fsSync.existsSync(sourceDir)) {
+    throw new Error(
+      `QVAC_LOCAL_LLAMACPP is set but ${sourceDir} does not exist; build the addon for ${host} first`
+    )
+  }
+  const targetDir = packageDir(modulesRoot, addonName)
+  if (!fsSync.existsSync(path.join(targetDir, 'package.json'))) {
+    throw new Error(`${addonName} is not installed under ${modulesRoot}`)
+  }
+  const targetPrebuild = path.join(targetDir, 'prebuilds', host)
+  await fs.rm(targetPrebuild, { recursive: true, force: true })
+  await fs.cp(sourceDir, targetPrebuild, { recursive: true })
+  const files = (await fs.readdir(targetPrebuild, { withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort()
+  const override = {
+    package: addonName,
+    host,
+    source: sourceDir,
+    files: await Promise.all(
+      files.map(async (name) => ({
+        name,
+        sha256: await sha256(path.join(targetPrebuild, name))
+      }))
+    )
+  }
+  console.log(`Using local ${addonName} ${host} prebuild from ${sourceDir}`)
+  return [override]
 }
 
 /**
