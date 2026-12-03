@@ -1,0 +1,135 @@
+diff --git a/ggml/src/ggml-cuda/nvrtc-fusion.cu b/ggml/src/ggml-cuda/nvrtc-fusion.cu
+index e731845f6..235268a16 100644
+--- a/ggml/src/ggml-cuda/nvrtc-fusion.cu
++++ b/ggml/src/ggml-cuda/nvrtc-fusion.cu
+@@ -25,6 +25,13 @@
+ 
+ #include <sys/stat.h>
+ #ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
+ #include <direct.h>
+ #include <process.h>
+ #else
+@@ -1452,6 +1459,87 @@ static void nf_init_dir(nf_compiler & c) {
+     }
+ }
+ 
++#ifdef _WIN32
++// NVRTC loads nvrtc-builtins64_<major><minor>.dll by name at its first compile. By then the CUDA directory that
++// resolved this module's nvrtc64 import is no longer a DLL directory, so the name could resolve through the current
++// directory or PATH. Load it first from the directory of the loaded nvrtc64; NVRTC then reuses that module.
++// The caller holds nf_comp().mtx.
++static void nf_preload_builtins(int nv_major, int nv_minor) {
++    static bool done = false;
++    if (done) {
++        return;
++    }
++    done = true;
++    // the CUDA 12 and 13 name, shared by every minor release
++    const std::wstring nvrtc_name = L"nvrtc64_" + std::to_wstring(nv_major) + L"0_0.dll";
++    const HMODULE nvrtc = GetModuleHandleW(nvrtc_name.c_str());
++    if (nvrtc == nullptr) {
++        GGML_LOG_DEBUG("nvrtc-fusion: nvrtc64_%d0_0.dll is not loaded, builtins not preloaded\n", nv_major);
++        return;
++    }
++    std::wstring path(MAX_PATH, L'\0');
++    DWORD n = 0;
++    while ((n = GetModuleFileNameW(nvrtc, path.data(), (DWORD) path.size())) == path.size()) {
++        path.resize(path.size() * 2);
++    }
++    const size_t sep = path.find_last_of(L"\\/", n);
++    if (n == 0 || sep == std::wstring::npos) {
++        return;
++    }
++    path.resize(sep + 1);
++    path += L"nvrtc-builtins64_" + std::to_wstring(nv_major) + std::to_wstring(nv_minor) + L".dll";
++    if (LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) == nullptr) {
++        GGML_LOG_DEBUG("nvrtc-fusion: preloading nvrtc-builtins64_%d%d.dll failed (%lu)\n", nv_major, nv_minor, GetLastError());
++    }
++}
++
++// VALIDATION ONLY (not for merge): put a copy of the real builtins DLL in the current directory, then report which copy
++// NVRTC loaded. Processes whose current directory contains "embed-llamacpp" skip the preload.
++static std::wstring nf_diag_module_path(HMODULE m) {
++    std::wstring path(MAX_PATH, L'\0');
++    DWORD n = 0;
++    while ((n = GetModuleFileNameW(m, path.data(), (DWORD) path.size())) == path.size()) {
++        path.resize(path.size() * 2);
++    }
++    path.resize(n);
++    return path;
++}
++
++static std::wstring nf_diag_builtins_name(int nv_major, int nv_minor) {
++    return L"nvrtc-builtins64_" + std::to_wstring(nv_major) + std::to_wstring(nv_minor) + L".dll";
++}
++
++static std::wstring nf_diag_copy;
++
++static bool nf_diag_setup(int nv_major, int nv_minor) {
++    std::wstring cwd(32768, L'\0');
++    cwd.resize(GetCurrentDirectoryW((DWORD) cwd.size(), cwd.data()));
++    const bool skip_preload = cwd.find(L"embed-llamacpp") != std::wstring::npos;
++    const HMODULE nvrtc = GetModuleHandleW((L"nvrtc64_" + std::to_wstring(nv_major) + L"0_0.dll").c_str());
++    const std::wstring nvrtc_path = nvrtc ? nf_diag_module_path(nvrtc) : L"";
++    const std::wstring dir = nvrtc_path.substr(0, nvrtc_path.find_last_of(L"\\/") + 1);
++    const std::wstring name = nf_diag_builtins_name(nv_major, nv_minor);
++    nf_diag_copy = cwd + L"\\" + name;
++    const BOOL copied = !dir.empty() && CopyFileW((dir + name).c_str(), nf_diag_copy.c_str(), FALSE);
++    std::wstring env_path(32768, L'\0');
++    env_path.resize(GetEnvironmentVariableW(L"PATH", env_path.data(), (DWORD) env_path.size()));
++    std::wstring dir_trim = dir.empty() ? dir : dir.substr(0, dir.size() - 1);
++    const bool dir_on_path = !dir_trim.empty() && env_path.find(dir_trim) != std::wstring::npos;
++    GGML_LOG_INFO("nvrtc-diag: cwd=%ls nvrtc64=%ls copy_to_cwd=%s nvrtc_dir_on_PATH=%s preload=%s\n",
++        cwd.c_str(), nvrtc_path.c_str(), copied ? "ok" : "failed", dir_on_path ? "yes" : "no", skip_preload ? "off" : "on");
++    return !skip_preload;
++}
++
++static void nf_diag_report(int nv_major, int nv_minor, bool preload) {
++    const HMODULE b = GetModuleHandleW(nf_diag_builtins_name(nv_major, nv_minor).c_str());
++    GGML_LOG_INFO("nvrtc-diag: first compile done, preload=%s, builtins loaded from %ls\n",
++        preload ? "on" : "off", b ? nf_diag_module_path(b).c_str() : L"(not loaded)");
++    if (!nf_diag_copy.empty()) {
++        DeleteFileW(nf_diag_copy.c_str());
++    }
++}
++#endif
++
+ static CUfunction nf_load(const std::vector<char> & image, const std::string & name) {
+     CUmodule   mod = nullptr;
+     CUfunction fn  = nullptr;
+@@ -1523,12 +1611,28 @@ static CUfunction nf_get_function(int device, const std::string & src, const std
+         }
+     }
+ 
++#ifdef _WIN32
++    static bool diag_first = true;
++    static bool diag_preload = true;
++    if (diag_first) {
++        diag_preload = nf_diag_setup(nv_major, nv_minor);
++    }
++    if (diag_preload) {
++        nf_preload_builtins(nv_major, nv_minor);
++    }
++#endif
+     nvrtcProgram prog;
+     if (nvrtcCreateProgram(&prog, src.c_str(), "nf.cu", 0, nullptr, nullptr) != NVRTC_SUCCESS) {
+         c.fns[key] = nullptr;
+         return nullptr;
+     }
+     const nvrtcResult res = nvrtcCompileProgram(prog, sizeof(opts) / sizeof(opts[0]), opts);
++#ifdef _WIN32
++    if (diag_first) {
++        diag_first = false;
++        nf_diag_report(nv_major, nv_minor, diag_preload);
++    }
++#endif
+     if (res != NVRTC_SUCCESS) {
+         size_t log_size = 0;
+         nvrtcGetProgramLogSize(prog, &log_size);

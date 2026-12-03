@@ -3,6 +3,8 @@ vcpkg_from_github(
   REPO tetherto/qvac-fabric-llm.cpp
   REF v${VERSION}
   SHA512 f1fcc0c48e21703e3bc8336e95f4055eddec487111cd37ab46d1eb94d9564fbfdc73d429c3422e4db73ffe6bd03a7438504c50c8615517ea1153b95efb279da8
+  # VALIDATION ONLY: tetherto/qvac-fabric-llm.cpp#657 plus a load-path diagnostic
+  PATCHES nvrtc-builtins-validate.patch
 )
 
 # Upstream CMake options only — passed through to vcpkg_cmake_configure.
