@@ -106,7 +106,7 @@ describe('generateWorkerEntry', () => {
     const entry = generateWorkerEntry(['@qvac/sdk/llamacpp-completion/plugin'], '@qvac/sdk')
     assert.match(entry, /import \{ startWorker \} from "@qvac\/sdk\/worker"/)
     assert.match(entry, /import \{ llmPlugin \} from "@qvac\/sdk\/llamacpp-completion\/plugin"/)
-    assert.match(entry, /export default function start\(ipc, ready\)/)
+    assert.match(entry, /export default function start\(\{ ipc \}, ready\)/)
     assert.match(entry, /startWorker\(ipc, ready, \{ plugins: \[llmPlugin\] \}\)/)
   })
 
